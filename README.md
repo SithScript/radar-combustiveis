@@ -41,8 +41,10 @@ ANP (CSV) ──► Bronze ──► Prata ──► Ouro ──► Análises
 ```
 radar-combustiveis/
 ├── src/
-│   ├── ingestion/        # fonte → bronze
-│   └── transformation/   # bronze → prata → ouro
+│   ├── ingestion/
+│   │   ├── fontes.py         # catálogo de URLs da ANP
+│   │   └── baixar_anp.py     # fonte → bronze
+│   └── transformation/       # bronze → prata → ouro
 ├── requirements.txt
 └── README.md
 ```
@@ -55,12 +57,13 @@ cd radar-combustiveis
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+python -m src.ingestion.baixar_anp
 ```
 
 ## 🗺️ Roadmap
 
 - [x] Estrutura do projeto e ambiente
-- [ ] Ingestão da camada Bronze
+- [x] Ingestão da camada Bronze
 - [ ] Exploração e perfil dos dados
 - [ ] Camada Prata (limpeza e tipagem)
 - [ ] Validações de qualidade de dados
