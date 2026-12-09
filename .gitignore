@@ -1,0 +1,16 @@
+# Ambiente virtual: cada pessoa recria com o requirements.txt
+.venv/
+
+# Dados: são grandes e o pipeline recria tudo
+data/
+
+# Cache do Python (bytecode compilado automaticamente)
+__pycache__/
+*.pyc
+
+# Banco DuckDB local e seu arquivo de log de transações
+*.duckdb
+*.duckdb.wal
+
+# Configurações locais do editor
+.vscode/
