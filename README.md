@@ -36,7 +36,7 @@ ANP (CSV) ──► Bronze ──► Prata ──► Ouro ──► Análises
 | Camada | Conteúdo | Formato |
 |--------|----------|---------|
 | Bronze | Arquivos originais da ANP, sem alteração | CSV |
-| Prata  | Dados tipados, padronizados e deduplicados | Parquet |
+| Prata  | Dados tipados, padronizados e deduplicados, particionados por mês | Parquet |
 | Ouro   | Tabelas agregadas por pergunta de negócio | Parquet / DuckDB |
 
 ## 🛠️ Stack
@@ -56,7 +56,8 @@ radar-combustiveis/
 │   │   └── baixar_anp.py       # fonte → bronze
 │   ├── exploration/
 │   │   └── perfil_bronze.py    # perfil e validação da bronze
-│   └── transformation/         # bronze → prata → ouro
+│   └── transformation/
+│       └── bronze_para_prata.py  # bronze → prata (parquet)
 ├── requirements.txt
 └── README.md
 ```
@@ -71,6 +72,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m src.ingestion.baixar_anp
 python -m src.exploration.perfil_bronze
+python -m src.transformation.bronze_para_prata
 ```
 
 ## 🗺️ Roadmap
@@ -78,7 +80,7 @@ python -m src.exploration.perfil_bronze
 - [x] Estrutura do projeto e ambiente
 - [x] Ingestão da camada Bronze
 - [x] Exploração e perfil dos dados
-- [ ] Camada Prata (limpeza e tipagem)
+- [x] Camada Prata (limpeza e tipagem)
 - [ ] Validações de qualidade de dados
 - [ ] Consultas analíticas com DuckDB
 - [ ] Camada Ouro (modelagem dimensional)
