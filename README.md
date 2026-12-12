@@ -39,6 +39,27 @@ ANP (CSV) ──► Bronze ──► Prata ──► Ouro ──► Análises
 | Prata  | Dados tipados, padronizados e deduplicados, particionados por mês | Parquet |
 | Ouro   | Tabelas agregadas por pergunta de negócio | Parquet / DuckDB |
 
+## ✅ Qualidade de dados
+
+Entre a Prata e a Ouro existe um portão de qualidade com 20 regras em 6
+dimensões: completude, unicidade, validade, consistência, exatidão e cobertura.
+
+| Severidade | Efeito |
+|------------|--------|
+| FALHA  | Interrompe o pipeline (código de saída 1) |
+| ALERTA | Registra para investigação |
+| INFO   | Documenta uma característica do dado |
+
+Principais achados:
+
+- Nenhuma regra de FALHA violada em 1,1 milhão de linhas.
+- Preços entre R$ 2,77 e R$ 9,99: sem erros grosseiros de digitação.
+- Preços atípicos detectados pelo método IQR de Tukey (3,0 × IQR) dentro de
+  cada produto, UF e mês. Variações regionais reais (ex.: Barueri/SP) são
+  tratadas como análise de negócio na camada Ouro.
+- Municípios homônimos em UFs diferentes (ex.: Valença/BA e Valença/RJ):
+  município é sempre identificado por UF + nome.
+
 ## 🛠️ Stack
 
 - Python 3.14
@@ -49,17 +70,16 @@ ANP (CSV) ──► Bronze ──► Prata ──► Ouro ──► Análises
 ## 📁 Estrutura
 
 ```
-radar-combustiveis/
 ├── src/
 │   ├── ingestion/
-│   │   ├── fontes.py           # catálogo de URLs da ANP
-│   │   └── baixar_anp.py       # fonte → bronze
+│   │   ├── fontes.py              # catálogo de URLs da ANP
+│   │   └── baixar_anp.py          # fonte → bronze
 │   ├── exploration/
-│   │   └── perfil_bronze.py    # perfil e validação da bronze
+│   │   └── perfil_bronze.py       # perfil e validação da bronze
+│   ├── quality/
+│   │   └── verificar_prata.py     # portão de qualidade da prata
 │   └── transformation/
-│       └── bronze_para_prata.py  # bronze → prata (parquet)
-├── requirements.txt
-└── README.md
+│       └── bronze_para_prata.py   # bronze → prata (parquet)
 ```
 
 ## ▶️ Como executar
@@ -73,6 +93,7 @@ pip install -r requirements.txt
 python -m src.ingestion.baixar_anp
 python -m src.exploration.perfil_bronze
 python -m src.transformation.bronze_para_prata
+python -m src.quality.verificar_prata
 ```
 
 ## 🗺️ Roadmap
@@ -81,7 +102,7 @@ python -m src.transformation.bronze_para_prata
 - [x] Ingestão da camada Bronze
 - [x] Exploração e perfil dos dados
 - [x] Camada Prata (limpeza e tipagem)
-- [ ] Validações de qualidade de dados
+- [x] Validações de qualidade de dados
 - [ ] Consultas analíticas com DuckDB
 - [ ] Camada Ouro (modelagem dimensional)
 - [ ] Orquestração do pipeline (logging e CLI)

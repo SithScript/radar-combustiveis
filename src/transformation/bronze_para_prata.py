@@ -48,7 +48,9 @@ def ler_bronze(caminho: Path) -> pd.DataFrame:
         na_values=[""],
     )
     if list(df.columns) != list(COLUNAS):
-        raise ValueError(f"{caminho.name}: cabeçalho fora do contrato: {list(df.columns)}")
+        raise ValueError(
+            f"{caminho.name}: cabeçalho fora do contrato: {list(df.columns)}"
+        )
     return df
 
 
@@ -69,14 +71,18 @@ def limpar_texto(serie: pd.Series) -> pd.Series:
 def transformar(df: pd.DataFrame) -> pd.DataFrame:
     """Renomeia, descarta, limpa e tipa as colunas."""
     descartar = [original for original, novo in COLUNAS.items() if novo is None]
-    renomear = {original: novo for original, novo in COLUNAS.items() if novo is not None}
+    renomear = {
+        original: novo for original, novo in COLUNAS.items() if novo is not None
+    }
     df = df.drop(columns=descartar).rename(columns=renomear)
 
     for coluna in df.columns:
         df[coluna] = limpar_texto(df[coluna])
 
     df["data_coleta"] = pd.to_datetime(df["data_coleta"], format="%d/%m/%Y")
-    df["preco_venda"] = pd.to_numeric(df["preco_venda"].str.replace(",", ".", regex=False))
+    df["preco_venda"] = pd.to_numeric(
+        df["preco_venda"].str.replace(",", ".", regex=False)
+    )
     return df
 
 
@@ -91,7 +97,9 @@ def validar_prata(df: pd.DataFrame, nome: str, ano_mes: str) -> None:
 
     duplicadas = df.duplicated(subset=CHAVE).sum()
     if duplicadas:
-        raise ValueError(f"{nome}: {duplicadas} linhas com a mesma chave e valores diferentes")
+        raise ValueError(
+            f"{nome}: {duplicadas} linhas com a mesma chave e valores diferentes"
+        )
 
 
 def gravar_parquet(df: pd.DataFrame, ano_mes: str) -> Path:
@@ -106,7 +114,7 @@ def gravar_parquet(df: pd.DataFrame, ano_mes: str) -> Path:
 
 
 def main() -> None:
-    processado_em = datetime.now(timezone.utc)
+    processado_em = datetime.now(timezone.UTC)
     arquivos = sorted(PASTA_BRONZE.glob("*.csv"))
     total_bronze = total_removidas = total_prata = 0
 
