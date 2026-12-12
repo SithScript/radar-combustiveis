@@ -70,16 +70,23 @@ Principais achados:
 ## 📁 Estrutura
 
 ```
+radar-combustiveis/
+├── sql/
+│   └── analises/                  # consultas analíticas em SQL
 ├── src/
 │   ├── ingestion/
 │   │   ├── fontes.py              # catálogo de URLs da ANP
 │   │   └── baixar_anp.py          # fonte → bronze
 │   ├── exploration/
 │   │   └── perfil_bronze.py       # perfil e validação da bronze
+│   ├── transformation/
+│   │   └── bronze_para_prata.py   # bronze → prata (parquet)
 │   ├── quality/
 │   │   └── verificar_prata.py     # portão de qualidade da prata
-│   └── transformation/
-│       └── bronze_para_prata.py   # bronze → prata (parquet)
+│   └── analysis/
+│       └── executar_sql.py        # executa um .sql com DuckDB
+├── requirements.txt
+└── README.md
 ```
 
 ## ▶️ Como executar
@@ -94,6 +101,7 @@ python -m src.ingestion.baixar_anp
 python -m src.exploration.perfil_bronze
 python -m src.transformation.bronze_para_prata
 python -m src.quality.verificar_prata
+python -m src.analysis.executar_sql sql/analises/03_razao_etanol_gasolina_uf.sql
 ```
 
 ## 🗺️ Roadmap
@@ -103,12 +111,22 @@ python -m src.quality.verificar_prata
 - [x] Exploração e perfil dos dados
 - [x] Camada Prata (limpeza e tipagem)
 - [x] Validações de qualidade de dados
-- [ ] Consultas analíticas com DuckDB
+- [x] Consultas analíticas com DuckDB
 - [ ] Camada Ouro (modelagem dimensional)
 - [ ] Orquestração do pipeline (logging e CLI)
 - [ ] Testes automatizados
 - [ ] Carga incremental
 - [ ] Relatório de análises
+
+## 📊 Primeiros resultados (novembro/2026)
+
+- **Etanol compensa em 10 UFs** (razão etanol/gasolina abaixo de 70%):
+  MT, MS, SP, GO, PR, DF, AC, MG, BA e AM. Os estados com maior vantagem
+  são grandes produtores de cana-de-açúcar. No Amapá, a razão chega a 87,5%.
+- **Postos acima da média da própria cidade:** em São Paulo, a gasolina chega
+  a custar R$ 2,50 acima da média municipal de R$ 6,27.
+- Médias estaduais e municipais escondem variações locais: as análises
+  completas, por município e por semana, estão na camada Ouro.
 
 ## 📚 Fonte dos dados
 
