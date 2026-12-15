@@ -8,6 +8,7 @@ import duckdb
 
 RAIZ_PROJETO = Path(__file__).resolve().parents[2]
 PARQUETS_PRATA = RAIZ_PROJETO / "data" / "silver" / "precos_combustiveis" / "*" / "*.parquet"
+BANCO_OURO = RAIZ_PROJETO / "data" / "gold" / "radar.duckdb"
 
 
 def criar_conexao() -> duckdb.DuckDBPyConnection:
@@ -17,6 +18,8 @@ def criar_conexao() -> duckdb.DuckDBPyConnection:
         CREATE VIEW prata AS
         SELECT * FROM read_parquet('{PARQUETS_PRATA.as_posix()}', hive_partitioning = true)
     """)
+    if BANCO_OURO.exists():
+        con.execute(f"ATTACH '{BANCO_OURO.as_posix()}' AS ouro (READ_ONLY)")
     return con
 
 

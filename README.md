@@ -60,6 +60,26 @@ Principais achados:
 - Municípios homônimos em UFs diferentes (ex.: Valença/BA e Valença/RJ):
   município é sempre identificado por UF + nome.
 
+  ## ⭐ Modelo da camada Ouro
+
+Esquema estrela no DuckDB (`data/gold/radar.duckdb`), construído por arquivos
+SQL numerados dentro de uma única transação.
+
+```
+                  dim_data
+                     │
+     dim_posto ── fato_preco ── dim_produto
+                     │
+               dim_municipio
+```
+
+- **Grão do fato:** um preço de um produto, num posto, num dia.
+- **Município** identificado por UF + nome (chave substituta `municipio_id`).
+- **dim_posto** guarda o cadastro atual (SCD tipo 1); bandeira e município de
+  cada coleta ficam no fato, como eram na data.
+- **Tabelas de resposta**, uma por pergunta, comparam sempre dentro do mesmo
+  município e semana.
+
 ## 🛠️ Stack
 
 - Python 3.14
@@ -72,7 +92,8 @@ Principais achados:
 ```
 radar-combustiveis/
 ├── sql/
-│   └── analises/                  # consultas analíticas em SQL
+│   ├── ouro/                      # modelo dimensional e tabelas de resposta
+│   └── analises/                  # consultas analíticasL
 ├── src/
 │   ├── ingestion/
 │   │   ├── fontes.py              # catálogo de URLs da ANP
@@ -80,7 +101,8 @@ radar-combustiveis/
 │   ├── exploration/
 │   │   └── perfil_bronze.py       # perfil e validação da bronze
 │   ├── transformation/
-│   │   └── bronze_para_prata.py   # bronze → prata (parquet)
+│   │   ├── bronze_para_prata.py   # bronze → prata (parquet)
+│   │   └── prata_para_ouro.py     # prata → ouro (duckdb)
 │   ├── quality/
 │   │   └── verificar_prata.py     # portão de qualidade da prata
 │   └── analysis/
@@ -101,6 +123,7 @@ python -m src.ingestion.baixar_anp
 python -m src.exploration.perfil_bronze
 python -m src.transformation.bronze_para_prata
 python -m src.quality.verificar_prata
+python -m src.transformation.prata_para_ouro
 python -m src.analysis.executar_sql sql/analises/03_razao_etanol_gasolina_uf.sql
 ```
 
@@ -112,21 +135,24 @@ python -m src.analysis.executar_sql sql/analises/03_razao_etanol_gasolina_uf.sql
 - [x] Camada Prata (limpeza e tipagem)
 - [x] Validações de qualidade de dados
 - [x] Consultas analíticas com DuckDB
-- [ ] Camada Ouro (modelagem dimensional)
+- [x] Camada Ouro (modelagem dimensional)
 - [ ] Orquestração do pipeline (logging e CLI)
 - [ ] Testes automatizados
 - [ ] Carga incremental
 - [ ] Relatório de análises
 
-## 📊 Primeiros resultados (novembro/2026)
+## 📊 Resultados (novembro/2026)
 
-- **Etanol compensa em 10 UFs** (razão etanol/gasolina abaixo de 70%):
-  MT, MS, SP, GO, PR, DF, AC, MG, BA e AM. Os estados com maior vantagem
-  são grandes produtores de cana-de-açúcar. No Amapá, a razão chega a 87,5%.
-- **Postos acima da média da própria cidade:** em São Paulo, a gasolina chega
-  a custar R$ 2,50 acima da média municipal de R$ 6,27.
-- Médias estaduais e municipais escondem variações locais: as análises
-  completas, por município e por semana, estão na camada Ouro.
+1. **Etanol:** compensa em praticamente todos os municípios pesquisados de DF,
+   MT, GO, SP e PR; em nenhum de RJ, AM e do Nordeste (exceto BA, PE e PB, onde
+   depende da cidade). A média estadual engana: no AM ela indica 69,9%, mas
+   nenhum município ficou abaixo de 70%.
+2. **Postos acima da média:** na cidade de São Paulo, postos de uma mesma rede
+   cobram cerca de R$ 2,80 acima da mediana da cidade em quase todas as semanas.
+3. **Bandeira branca:** é mais barata em 79% a 87% das comparações dentro da
+   mesma cidade e semana, de R$ 0,13 (gasolina) a R$ 0,23 (aditivada) por litro.
+4. **Dispersão:** em Barueri, Guarujá e Taboão da Serra (SP), a diferença entre
+   postos chega a R$ 2,00 a R$ 2,90 por litro na mesma semana.
 
 ## 📚 Fonte dos dados
 
