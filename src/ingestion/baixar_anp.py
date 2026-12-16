@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import logging
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +22,8 @@ CABECALHOS = {"User-Agent": "radar-combustiveis/0.1 (projeto de estudo)"}
 TIMEOUT_SEGUNDOS = 60
 TAMANHO_BLOCO = 1024 * 1024  # 1 MB
 PAUSA_ENTRE_DOWNLOADS = 1  # segundos, para não sobrecarregar o servidor
+
+log = logging.getLogger(__name__)
 
 
 def calcular_sha256(caminho: Path) -> str:
@@ -67,25 +71,26 @@ def main() -> None:
 
         # Idempotência: se o arquivo já existe, não baixa de novo
         if destino.exists():
-            print(f"[pula]   {periodo}: já está na Bronze")
+            log.debug("Pulando %s: já está na Bronze", periodo)
             pulados += 1
             continue
 
         try:
-            print(f"[baixa]  {periodo}: {url}")
+            log.info("Baixando %s: %s", periodo, url)
             baixar_arquivo(url, destino)
             registrar_no_manifesto(periodo, url, destino)
             baixados += 1
             time.sleep(PAUSA_ENTRE_DOWNLOADS)
         except requests.RequestException as erro:
-            print(f"[falha]  {periodo}: {erro}")
+            log.error("Falha ao baixar %s: %s", periodo, erro)
             destino.with_suffix(".tmp").unlink(missing_ok=True)
             falhas.append(periodo)
 
-    print(f"\nResumo: {baixados} baixados, {pulados} pulados, {len(falhas)} falhas")
+    log.info("Ingestão: %d baixados, %d pulados, %d falhas", baixados, pulados, len(falhas))
     if falhas:
-        print("Falharam:", ", ".join(falhas))
-
+        log.error("Meses com falha: %s", ", ".join(falhas))
+        sys.exit(1)
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
     main()

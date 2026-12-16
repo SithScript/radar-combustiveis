@@ -95,6 +95,7 @@ radar-combustiveis/
 │   ├── ouro/                      # modelo dimensional e tabelas de resposta
 │   └── analises/                  # consultas analíticasL
 ├── src/
+│   ├── pipeline.py                # orquestrador: executa as etapas em ordem
 │   ├── ingestion/
 │   │   ├── fontes.py              # catálogo de URLs da ANP
 │   │   └── baixar_anp.py          # fonte → bronze
@@ -119,12 +120,23 @@ cd radar-combustiveis
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m src.ingestion.baixar_anp
+python -m src.pipeline
+```
+
+O pipeline executa as etapas em ordem (ingestão → prata → qualidade → ouro),
+para na primeira falha e grava um log em `data/logs/`.
+
+| Opção | Efeito |
+|-------|--------|
+| `--listar` | Mostra as etapas sem executar |
+| `--desde ETAPA` | Começa na etapa informada |
+| `--ate ETAPA` | Termina na etapa informada |
+
+Análises e exploração:
+
+```powershell
+python -m src.analysis.executar_sql sql/analises/05_resposta_etanol.sql
 python -m src.exploration.perfil_bronze
-python -m src.transformation.bronze_para_prata
-python -m src.quality.verificar_prata
-python -m src.transformation.prata_para_ouro
-python -m src.analysis.executar_sql sql/analises/03_razao_etanol_gasolina_uf.sql
 ```
 
 ## 🗺️ Roadmap
@@ -136,7 +148,7 @@ python -m src.analysis.executar_sql sql/analises/03_razao_etanol_gasolina_uf.sql
 - [x] Validações de qualidade de dados
 - [x] Consultas analíticas com DuckDB
 - [x] Camada Ouro (modelagem dimensional)
-- [ ] Orquestração do pipeline (logging e CLI)
+- [x] Orquestração do pipeline (logging e CLI)
 - [ ] Testes automatizados
 - [ ] Carga incremental
 - [ ] Relatório de análises

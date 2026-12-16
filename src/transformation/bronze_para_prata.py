@@ -114,7 +114,7 @@ def gravar_parquet(df: pd.DataFrame, ano_mes: str) -> Path:
 
 
 def main() -> None:
-    processado_em = datetime.now(timezone.UTC)
+    processado_em = datetime.now(timezone.utc)
     arquivos = sorted(PASTA_BRONZE.glob("*.csv"))
     total_bronze = total_removidas = total_prata = 0
 
