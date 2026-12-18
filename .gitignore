@@ -8,6 +8,9 @@ data/
 __pycache__/
 *.pyc
 
+# Cache do pytest
+.pytest_cache/
+
 # Banco DuckDB local e seu arquivo de log de transações
 *.duckdb
 *.duckdb.wal

@@ -1,0 +1,10 @@
+[project]
+name = "radar-combustiveis"
+version = "0.1.0"
+description = "Pipeline de dados sobre os preços de combustíveis da ANP"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v"

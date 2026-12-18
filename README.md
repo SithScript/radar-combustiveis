@@ -85,7 +85,9 @@ SQL numerados dentro de uma única transação.
 - Python 3.14
 - pandas 3.x e PyArrow
 - DuckDB 2.x
+- pytest (testes automatizados)
 - Git / GitHub
+
 
 ## 📁 Estrutura
 
@@ -93,7 +95,7 @@ SQL numerados dentro de uma única transação.
 radar-combustiveis/
 ├── sql/
 │   ├── ouro/                      # modelo dimensional e tabelas de resposta
-│   └── analises/                  # consultas analíticasL
+│   └── analises/                  # consultas analíticas
 ├── src/
 │   ├── pipeline.py                # orquestrador: executa as etapas em ordem
 │   ├── ingestion/
@@ -108,7 +110,10 @@ radar-combustiveis/
 │   │   └── verificar_prata.py     # portão de qualidade da prata
 │   └── analysis/
 │       └── executar_sql.py        # executa um .sql com DuckDB
-├── requirements.txt
+├── tests/                         # testes automatizados (pytest)
+├── pyproject.toml                 # configuração do projeto e do pytest
+├── requirements.txt               # dependências para executar
+├── requirements-dev.txt           # dependências para desenvolver (inclui pytest)
 └── README.md
 ```
 
@@ -138,6 +143,23 @@ Análises e exploração:
 python -m src.analysis.executar_sql sql/analises/05_resposta_etanol.sql
 python -m src.exploration.perfil_bronze
 ```
+## 🧪 Testes
+
+```powershell
+pip install -r requirements-dev.txt
+pytest
+```
+
+44 testes automatizados, executados em poucos segundos, sem acessar a
+internet nem os dados reais:
+
+- **Prata:** limpeza de texto, conversão de tipos, leitura de CSV com BOM e
+  as travas (data fora do mês, preço inválido, chave duplicada).
+- **Qualidade:** cada dimensão do portão detecta o problema plantado.
+- **Orquestrador:** executa as etapas em ordem e para na primeira falha,
+  usando etapas falsas no lugar das reais.
+- **Ingestão:** catálogo de fontes sem lacunas e hash SHA-256 conferido com
+  o vetor de teste oficial.
 
 ## 🗺️ Roadmap
 
@@ -149,7 +171,7 @@ python -m src.exploration.perfil_bronze
 - [x] Consultas analíticas com DuckDB
 - [x] Camada Ouro (modelagem dimensional)
 - [x] Orquestração do pipeline (logging e CLI)
-- [ ] Testes automatizados
+- [x] Testes automatizados
 - [ ] Carga incremental
 - [ ] Relatório de análises
 
