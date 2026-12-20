@@ -1,13 +1,18 @@
 """Transformação: camada Bronze (CSV bruto da ANP) -> camada Prata (Parquet limpo)."""
 
+import argparse
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
+from src.ingestion.baixar_anp import calcular_sha256
+
 RAIZ_PROJETO = Path(__file__).resolve().parents[2]
 PASTA_BRONZE = RAIZ_PROJETO / "data" / "bronze" / "anp" / "gasolina_etanol"
 PASTA_PRATA = RAIZ_PROJETO / "data" / "silver" / "precos_combustiveis"
+CONTROLE = PASTA_PRATA / "_controle.json"
 
 ENCODING_BRONZE = "utf-8-sig"  # medido no perfil: 23 de 23 arquivos
 UNIDADE_ESPERADA = "R$ / litro"
@@ -113,14 +118,49 @@ def gravar_parquet(df: pd.DataFrame, ano_mes: str) -> Path:
     return destino
 
 
-def main() -> None:
+def carregar_controle() -> dict:
+    """Lê o registro dos meses já processados (vazio na primeira execução)."""
+    if not CONTROLE.exists():
+        return {}
+    return json.loads(CONTROLE.read_text(encoding="utf-8"))
+
+
+def salvar_controle(controle: dict) -> None:
+    """Grava o registro dos meses processados com escrita atômica."""
+    temporario = CONTROLE.with_suffix(".tmp")
+    temporario.write_text(
+        json.dumps(controle, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    temporario.replace(CONTROLE)
+
+
+def precisa_processar(
+    ano_mes: str, sha256_bronze: str, controle: dict, particao_existe: bool
+) -> bool:
+    """Decide se um mês precisa ser (re)processado."""
+    if not particao_existe:
+        return True
+    registro = controle.get(ano_mes)
+    return registro is None or registro["sha256_bronze"] != sha256_bronze
+
+
+def main(completo: bool = False) -> None:
     processado_em = datetime.now(timezone.utc)
     arquivos = sorted(PASTA_BRONZE.glob("*.csv"))
-    total_bronze = total_removidas = total_prata = 0
+    PASTA_PRATA.mkdir(parents=True, exist_ok=True)
+    controle = {} if completo else carregar_controle()
+    processados = pulados = 0
 
-    print(f"{'mês':<8} {'bronze':>8} {'duplic.':>8} {'prata':>8} {'MB':>6}")
+    print(f"{'mês':<8} {'situação':<12} {'bronze':>8} {'duplic.':>8} {'prata':>8}")
     for caminho in arquivos:
         ano_mes = caminho.stem
+        sha256_bronze = calcular_sha256(caminho)
+        particao = PASTA_PRATA / f"ano_mes={ano_mes}" / "dados.parquet"
+
+        if not precisa_processar(ano_mes, sha256_bronze, controle, particao.exists()):
+            print(f"{ano_mes:<8} {'sem mudança':<12}")
+            pulados += 1
+            continue
 
         bruto = ler_bronze(caminho)
         validar_bronze(bruto, caminho.name)
@@ -131,17 +171,24 @@ def main() -> None:
 
         validar_prata(limpo, caminho.name, ano_mes)
         limpo = limpo.assign(_arquivo_origem=caminho.name, _processado_em=processado_em)
+        gravar_parquet(limpo, ano_mes)
 
-        destino = gravar_parquet(limpo, ano_mes)
-        mb = destino.stat().st_size / 1024**2
-        print(f"{ano_mes:<8} {len(bruto):>8} {removidas:>8} {len(limpo):>8} {mb:>6.1f}")
+        controle[ano_mes] = {
+            "sha256_bronze": sha256_bronze,
+            "linhas": len(limpo),
+            "processado_em": processado_em.isoformat(timespec="seconds"),
+        }
+        salvar_controle(controle)
 
-        total_bronze += len(bruto)
-        total_removidas += removidas
-        total_prata += len(limpo)
+        print(
+            f"{ano_mes:<8} {'processado':<12} {len(bruto):>8} {removidas:>8} {len(limpo):>8}"
+        )
+        processados += 1
 
-    print(f"{'TOTAL':<8} {total_bronze:>8} {total_removidas:>8} {total_prata:>8}")
+    print(f"\n{processados} mês(es) processado(s), {pulados} sem mudança")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Gera a camada Prata a partir da Bronze.")
+    parser.add_argument("--completo", action="store_true", help="reprocessa todos os meses")
+    main(completo=parser.parse_args().completo)

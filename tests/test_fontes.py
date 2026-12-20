@@ -12,7 +12,9 @@ def test_catalogo_comeca_em_janeiro_de_2025():
 
 def test_periodos_no_formato_ano_mes():
     for periodo in FONTES_GASOLINA_ETANOL:
-        assert re.fullmatch(r"\d{4}-\d{2}", periodo), f"período fora do formato: {periodo}"
+        assert re.fullmatch(r"\d{4}-\d{2}", periodo), (
+            f"período fora do formato: {periodo}"
+        )
 
 
 def test_periodos_em_ordem_e_sem_lacunas():

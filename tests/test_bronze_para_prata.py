@@ -3,10 +3,14 @@
 import pandas as pd
 import pytest
 
+from src.transformation import bronze_para_prata
 from src.transformation.bronze_para_prata import (
     COLUNAS,
+    carregar_controle,
     ler_bronze,
     limpar_texto,
+    precisa_processar,
+    salvar_controle,
     transformar,
     validar_bronze,
     validar_prata,
@@ -44,6 +48,7 @@ def bronze(*linhas: dict) -> pd.DataFrame:
 
 # --- limpar_texto -------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("entrada", "esperado"),
     [
@@ -65,6 +70,7 @@ def test_limpar_texto_mantem_vazios():
 
 # --- transformar ----------------------------------------------------------------
 
+
 def test_transformar_renomeia_descarta_e_tipa():
     df = transformar(bronze())
 
@@ -85,6 +91,7 @@ def test_transformar_falha_com_preco_nao_numerico():
 
 
 # --- validar_prata --------------------------------------------------------------
+
 
 def test_validar_prata_aceita_dado_valido():
     validar_prata(transformar(bronze()), "teste.csv", "2025-01")
@@ -108,6 +115,7 @@ def test_validar_prata_rejeita_mesma_chave_com_precos_diferentes():
 
 
 # --- ler_bronze e validar_bronze ------------------------------------------------
+
 
 def test_ler_bronze_le_csv_com_bom_e_preserva_texto_na(tmp_path):
     arquivo = tmp_path / "2025-01.csv"
@@ -133,3 +141,34 @@ def test_validar_bronze_rejeita_outra_unidade_de_medida():
     df = bronze(linha_bronze({"Unidade de Medida": "R$ / m³"}))
     with pytest.raises(ValueError, match="unidade"):
         validar_bronze(df, "teste.csv")
+
+# --- carga incremental --------------------------------------------------------
+
+CONTROLE_EXEMPLO = {"2025-01": {"sha256_bronze": "abc", "linhas": 10, "processado_em": "x"}}
+
+
+@pytest.mark.parametrize(
+    ("ano_mes", "sha256", "particao_existe", "esperado"),
+    [
+        ("2025-01", "abc", True, False),   # nada mudou: pula
+        ("2025-01", "xyz", True, True),    # arquivo da Bronze mudou
+        ("2025-01", "abc", False, True),   # partição apagada
+        ("2025-02", "abc", True, True),    # mês sem registro no controle
+    ],
+)
+def test_precisa_processar(ano_mes, sha256, particao_existe, esperado):
+    assert precisa_processar(ano_mes, sha256, CONTROLE_EXEMPLO, particao_existe) is esperado
+
+
+def test_controle_vazio_quando_arquivo_nao_existe(tmp_path, monkeypatch):
+    monkeypatch.setattr(bronze_para_prata, "CONTROLE", tmp_path / "_controle.json")
+    assert carregar_controle() == {}
+
+
+def test_controle_salvo_e_lido_de_volta(tmp_path, monkeypatch):
+    monkeypatch.setattr(bronze_para_prata, "CONTROLE", tmp_path / "_controle.json")
+
+    salvar_controle(CONTROLE_EXEMPLO)
+
+    assert carregar_controle() == CONTROLE_EXEMPLO
+    assert not (tmp_path / "_controle.tmp").exists()

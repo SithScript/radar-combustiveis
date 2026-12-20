@@ -40,6 +40,7 @@ def buscar(resultados: list[Resultado], regra: str) -> Resultado:
 
 # --- Resultado ----------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("severidade", "ocorrencias", "status_esperado"),
     [
@@ -56,8 +57,11 @@ def test_status_do_resultado(severidade, ocorrencias, status_esperado):
 
 # --- Completude e unicidade ---------------------------------------------------
 
+
 def test_completude_conta_preco_vazio():
-    df = pd.DataFrame([linha_prata(), linha_prata(cnpj="11.111.111/0001-11", preco_venda=None)])
+    df = pd.DataFrame(
+        [linha_prata(), linha_prata(cnpj="11.111.111/0001-11", preco_venda=None)]
+    )
     resultado = buscar(verificar_completude(df), "preco_venda sem vazios")
     assert resultado.ocorrencias == 1
     assert resultado.status == "FALHA"
@@ -70,6 +74,7 @@ def test_unicidade_detecta_chave_repetida():
 
 
 # --- Validade -----------------------------------------------------------------
+
 
 def test_validade_detecta_uf_inexistente():
     df = pd.DataFrame([linha_prata(), linha_prata(cnpj="11.111.111/0001-11", uf="XX")])
@@ -92,27 +97,35 @@ def test_validade_nao_considera_cep_vazio_como_invalido():
 
 # --- Consistência -------------------------------------------------------------
 
+
 def test_consistencia_detecta_aditivada_mais_barata():
-    df = pd.DataFrame([
-        linha_prata(produto="GASOLINA", preco_venda=6.29),
-        linha_prata(produto="GASOLINA ADITIVADA", preco_venda=5.99),
-    ])
-    resultado = buscar(verificar_consistencia(df), "aditivada não é mais barata que a comum")
+    df = pd.DataFrame(
+        [
+            linha_prata(produto="GASOLINA", preco_venda=6.29),
+            linha_prata(produto="GASOLINA ADITIVADA", preco_venda=5.99),
+        ]
+    )
+    resultado = buscar(
+        verificar_consistencia(df), "aditivada não é mais barata que a comum"
+    )
     assert resultado.ocorrencias == 1
 
 
 def test_consistencia_detecta_uf_em_duas_regioes():
-    df = pd.DataFrame([
-        linha_prata(produto="GASOLINA"),
-        linha_prata(produto="GASOLINA ADITIVADA", preco_venda=6.49),
-        linha_prata(cnpj="11.111.111/0001-11", regiao="S"),
-    ])
+    df = pd.DataFrame(
+        [
+            linha_prata(produto="GASOLINA"),
+            linha_prata(produto="GASOLINA ADITIVADA", preco_venda=6.49),
+            linha_prata(cnpj="11.111.111/0001-11", regiao="S"),
+        ]
+    )
     resultado = buscar(verificar_consistencia(df), "cada UF pertence a uma só região")
     assert resultado.ocorrencias == 1
     assert resultado.status == "FALHA"
 
 
 # --- Cobertura ----------------------------------------------------------------
+
 
 def test_cobertura_aponta_mes_com_poucos_municipios():
     linhas = [
@@ -127,12 +140,15 @@ def test_cobertura_aponta_mes_com_poucos_municipios():
 
 # --- Outliers -----------------------------------------------------------------
 
+
 def grupo_de_precos(precos: list[float]) -> pd.DataFrame:
     """Um grupo (mesmo produto, UF e mês) com um posto diferente para cada preço."""
-    return pd.DataFrame([
-        linha_prata(cnpj=f"00.000.000/{i:04d}-00", preco_venda=preco)
-        for i, preco in enumerate(precos)
-    ])
+    return pd.DataFrame(
+        [
+            linha_prata(cnpj=f"00.000.000/{i:04d}-00", preco_venda=preco)
+            for i, preco in enumerate(precos)
+        ]
+    )
 
 
 def test_outlier_detecta_preco_muito_acima_do_grupo():

@@ -60,6 +60,24 @@ Principais achados:
 - Municípios homônimos em UFs diferentes (ex.: Valença/BA e Valença/RJ):
   município é sempre identificado por UF + nome.
 
+  ## ⚡ Carga incremental
+
+A camada Prata processa só os meses novos ou alterados. Um registro de estado
+(`_controle.json`) guarda o hash SHA-256 de cada arquivo da Bronze já
+processado. Um mês é reprocessado quando sua partição não existe, quando não
+tem registro ou quando o hash do arquivo de origem mudou.
+
+| Execução | Tempo da Prata |
+|----------|----------------|
+| Carga completa (23 meses) | ~40 s |
+| Incremental, sem novidades | ~3,5 s |
+
+- O controle é gravado a cada mês: uma falha no meio é retomada de onde parou.
+- `python -m src.transformation.bronze_para_prata --completo` força o
+  reprocessamento total (ex.: depois de mudar uma regra de limpeza).
+- Para incluir um mês novo, acrescente sua URL em `src/ingestion/fontes.py`
+  e rode `python -m src.pipeline`.
+
   ## ⭐ Modelo da camada Ouro
 
 Esquema estrela no DuckDB (`data/gold/radar.duckdb`), construído por arquivos
@@ -150,7 +168,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-44 testes automatizados, executados em poucos segundos, sem acessar a
+50 testes automatizados, executados em poucos segundos, sem acessar a
 internet nem os dados reais:
 
 - **Prata:** limpeza de texto, conversão de tipos, leitura de CSV com BOM e
@@ -172,7 +190,7 @@ internet nem os dados reais:
 - [x] Camada Ouro (modelagem dimensional)
 - [x] Orquestração do pipeline (logging e CLI)
 - [x] Testes automatizados
-- [ ] Carga incremental
+- [x] Carga incremental
 - [ ] Relatório de análises
 
 ## 📊 Resultados (novembro/2026)
