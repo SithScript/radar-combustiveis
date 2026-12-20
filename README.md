@@ -1,219 +1,212 @@
-# ⛽ Radar de Combustíveis
+# Radar de Combustíveis
 
-Pipeline de dados que transforma a série histórica de preços de combustíveis
-da ANP em respostas práticas para o consumidor e para a análise de concorrência.
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-2.0-FFF000?logo=duckdb&logoColor=black)
+![pandas](https://img.shields.io/badge/pandas-3.1-150458?logo=pandas&logoColor=white)
+![pytest](https://img.shields.io/badge/testes-50%20passando-2EA44F?logo=pytest&logoColor=white)
 
-## 🎯 Problema
+Pipeline de dados em **arquitetura medalhão** (Bronze → Prata → Ouro) sobre a
+pesquisa semanal de preços da **ANP**: mais de **1,1 milhão de preços** coletados
+em **10 mil postos** de **419 municípios**, de janeiro/2025 a novembro/2026.
 
-A ANP publica semanalmente A ANP publica semanalmente preços coletados em milhares de postos do Brasil,
-mas os dados brutos são difíceis de usar: arquivos mensais com nomes
-irregulares, UTF-8 com BOM, separador ponto e vírgula, vírgula decimal e datas em texto. Este projeto responde:
+## O problema
 
-1. Vale a pena abastecer com etanol em cada município? (razão etanol/gasolina < 70%)
-2. Quais postos cobram sistematicamente acima da média local?
-3. Postos de bandeira branca são mais baratos que os bandeirados?
-4. Em quais cidades a dispersão de preços entre postos é maior?
+Todo motorista de carro flex faz a mesma conta na bomba: *vale mais abastecer com
+etanol ou com gasolina?* A regra prática diz que o etanol compensa quando custa
+até **70% do preço da gasolina**, porque rende cerca de 70% da energia por litro.
 
-## 📏 Escopo e limitações
+A ANP publica os preços que coleta nos postos, mas em arquivos CSV mensais, sem
+padrão de nome e com um registro por posto, produto e dia. Este projeto
+transforma esses arquivos em tabelas analíticas que respondem quatro perguntas:
 
-- **Período:** janeiro/2025 a novembro/2026, cerca de 1,1 milhão de coletas
-  de gasolina comum, gasolina aditivada e etanol.
-- **Amostra, não censo:** a pesquisa da ANP é semanal e cobre de 290 a 420
-  municípios por mês, não todos os municípios do Brasil.
-- **Cobertura variável:** o número de municípios pesquisados muda entre os
-  meses (ex.: queda entre agosto e outubro de 2025). Comparações ao longo do
-  tempo consideram os mesmos municípios para evitar distorções.
+1. Onde e quando o etanol compensa?
+2. Em quais estados ele compensa na maior parte dos municípios?
+3. Posto sem bandeira (bandeira branca) é mesmo mais barato?
+4. Em quais cidades vale mais a pena pesquisar o preço antes de abastecer?
 
-## 🏗️ Arquitetura
+## Resultados
 
-Arquitetura Medalhão (Bronze → Prata → Ouro):
+### 1. A vantagem do etanol muda ao longo do ano
+
+![Evolução da razão etanol/gasolina](docs/img/01_evolucao_razao_etanol.png)
+
+Entre fevereiro e abril de 2026, o etanol deixou de compensar até em Goiás e
+São Paulo, estados onde ele costuma ser vantajoso. A partir de maio, a razão
+despencou e chegou perto de 57% em São Paulo.
+
+### 2. Em novembro/2026, o etanol compensa no Centro-Sul
+
+![Parcela de municípios e semanas em que o etanol compensa, por UF](docs/img/02_etanol_compensa_por_uf.png)
+
+Em DF, GO, MT, SP, PR, MG e MS, o etanol compensou na maior parte das
+combinações município × semana. Em 9 estados, não compensou em nenhuma.
+
+A análise é feita **por município e semana**, e não pela média do estado: a
+média estadual esconde diferenças internas e, em alguns estados, leva à
+conclusão oposta da observada nos municípios.
+
+### 3. Bandeira branca é mais barata, mas pouco
+
+![Diferença de preço entre postos de bandeira branca e com bandeira](docs/img/03_bandeira_branca.png)
+
+Comparando postos **da mesma cidade, na mesma semana**, o posto de bandeira
+branca foi mais barato em 79% a 87% das comparações, com diferença média de
+R$ 0,13 a R$ 0,22 por litro.
+
+### 4. Em São Paulo, pesquisar vale até R$ 3 por litro
+
+![Diferença entre o posto mais caro e o mais barato por cidade](docs/img/04_dispersao_gasolina.png)
+
+Na capital paulista, a diferença média, na mesma semana, entre o posto mais caro
+e o mais barato chega a R$ 3,32 por litro de gasolina. Nove das dez cidades com
+maior diferença ficam em São Paulo.
+
+## Arquitetura
 
 ```
-ANP (CSV) ──► Bronze ──► Prata ──► Ouro ──► Análises
-              (cru)     (limpo)   (agregado)
+ANP (CSV mensais)
+      │  ingestão idempotente + manifesto de linhagem (SHA-256)
+      ▼
+┌──────────┐   limpeza, tipagem,     ┌──────────┐   modelo dimensional   ┌──────────┐
+│  BRONZE  │ ─ padronização ───────▶ │  PRATA   │ ─ + tabelas-resposta ▶ │   OURO   │
+│ CSV bruto│   carga incremental     │ Parquet  │   (SQL no DuckDB)      │ DuckDB   │
+└──────────┘                         └──────────┘                        └──────────┘
+                                          │
+                                 verificação de qualidade
+                               (FALHA interrompe o pipeline)
 ```
 
-| Camada | Conteúdo | Formato |
-|--------|----------|---------|
-| Bronze | Arquivos originais da ANP, sem alteração | CSV |
-| Prata  | Dados tipados, padronizados e deduplicados, particionados por mês | Parquet |
-| Ouro   | Tabelas agregadas por pergunta de negócio | Parquet / DuckDB |
+| Camada | Formato | Conteúdo |
+|---|---|---|
+| **Bronze** | CSV original | Cópia fiel dos 23 arquivos da ANP, nunca alterada |
+| **Prata** | Parquet particionado por `ano_mes` | Dados limpos, tipados e sem duplicatas (1.100.616 linhas, cerca de 10× menor que a Bronze) |
+| **Ouro** | Banco DuckDB | Modelo dimensional e tabelas que respondem às perguntas |
 
-## ✅ Qualidade de dados
+## Decisões técnicas
 
-Entre a Prata e a Ouro existe um portão de qualidade com 20 regras em 6
-dimensões: completude, unicidade, validade, consistência, exatidão e cobertura.
+| Decisão | Motivo |
+|---|---|
+| **ELT com DuckDB** em vez de um banco servidor | Banco analítico embutido: roda SQL sobre Parquet sem instalar servidor, o que cabe num notebook comum |
+| **Parquet particionado** (`ano_mes=AAAA-MM`) | Formato colunar e comprimido; consultas por período leem só as partições necessárias |
+| **Ingestão idempotente** com gravação atômica (`.tmp` + renomear) | Rodar de novo não baixa o que já existe, e uma queda no meio não deixa arquivo corrompido |
+| **Manifesto de linhagem** (SHA-256, JSONL, UTC) | Registra o que foi baixado, quando e com qual conteúdo |
+| **Carga incremental** por hash da Bronze | A Prata só reprocessa o mês cujo arquivo mudou: de 39,8 s para 3,5 s |
+| **Verificação de qualidade com severidades** | `FALHA` interrompe o pipeline antes da Ouro; `ALERTA` e `INFO` vão para relatório |
+| **Outliers por IQR com fator 3,0** | O fator 1,5 marcava 29 mil preços, a maioria legítima (diferenças reais entre cidades) |
+| **Comparações controladas** (mesma cidade e semana) | Evita confundir diferença entre postos com diferença entre regiões ou épocas |
+| **Transação na camada Ouro** | Se um SQL falha, nada é gravado pela metade |
+
+## Qualidade de dados
+
+A Prata passa por verificações de **completude, unicidade, validade, consistência
+e cobertura**, além da detecção de outliers. Cada verificação tem uma severidade:
 
 | Severidade | Efeito |
-|------------|--------|
-| FALHA  | Interrompe o pipeline (código de saída 1) |
-| ALERTA | Registra para investigação |
-| INFO   | Documenta uma característica do dado |
+|---|---|
+| `FALHA` | Interrompe o pipeline (código de saída 1); a Ouro não é atualizada |
+| `ALERTA` | Registrado em relatório; o pipeline continua |
+| `INFO` | Informativo |
 
-Principais achados:
+Achados reais: 4 registros duplicados em fevereiro/2026 e cobertura baixa em
+agosto/2025 (292 municípios, contra cerca de 400 nos demais meses).
 
-- Nenhuma regra de FALHA violada em 1,1 milhão de linhas.
-- Preços entre R$ 2,77 e R$ 9,99: sem erros grosseiros de digitação.
-- Preços atípicos detectados pelo método IQR de Tukey (3,0 × IQR) dentro de
-  cada produto, UF e mês. Variações regionais reais (ex.: Barueri/SP) são
-  tratadas como análise de negócio na camada Ouro.
-- Municípios homônimos em UFs diferentes (ex.: Valença/BA e Valença/RJ):
-  município é sempre identificado por UF + nome.
+## Modelo da camada Ouro
 
-  ## ⚡ Carga incremental
+Esquema estrela com granularidade de **um preço por posto, produto e data de coleta**:
 
-A camada Prata processa só os meses novos ou alterados. Um registro de estado
-(`_controle.json`) guarda o hash SHA-256 de cada arquivo da Bronze já
-processado. Um mês é reprocessado quando sua partição não existe, quando não
-tem registro ou quando o hash do arquivo de origem mudou.
+| Tabela | Linhas | Papel |
+|---|---:|---|
+| `fato_preco` | 1.100.616 | Preço de revenda, com a bandeira do posto na data da coleta |
+| `dim_posto` | 10.089 | Postos (SCD tipo 1) |
+| `dim_municipio` | 419 | Municípios e UF |
+| `dim_data` | 699 | Calendário das datas de coleta |
+| `dim_produto` | 3 | Gasolina, gasolina aditivada e etanol |
 
-| Execução | Tempo da Prata |
-|----------|----------------|
-| Carga completa (23 meses) | ~40 s |
-| Incremental, sem novidades | ~3,5 s |
+Sobre o modelo, quatro tabelas-resposta (`resp_*`) alimentam as análises e os gráficos.
 
-- O controle é gravado a cada mês: uma falha no meio é retomada de onde parou.
-- `python -m src.transformation.bronze_para_prata --completo` força o
-  reprocessamento total (ex.: depois de mudar uma regra de limpeza).
-- Para incluir um mês novo, acrescente sua URL em `src/ingestion/fontes.py`
-  e rode `python -m src.pipeline`.
+## Stack
 
-  ## ⭐ Modelo da camada Ouro
+Python 3.14 · DuckDB · pandas · PyArrow · requests · matplotlib · pytest · Git
 
-Esquema estrela no DuckDB (`data/gold/radar.duckdb`), construído por arquivos
-SQL numerados dentro de uma única transação.
-
-```
-                  dim_data
-                     │
-     dim_posto ── fato_preco ── dim_produto
-                     │
-               dim_municipio
-```
-
-- **Grão do fato:** um preço de um produto, num posto, num dia.
-- **Município** identificado por UF + nome (chave substituta `municipio_id`).
-- **dim_posto** guarda o cadastro atual (SCD tipo 1); bandeira e município de
-  cada coleta ficam no fato, como eram na data.
-- **Tabelas de resposta**, uma por pergunta, comparam sempre dentro do mesmo
-  município e semana.
-
-## 🛠️ Stack
-
-- Python 3.14
-- pandas 3.x e PyArrow
-- DuckDB 2.x
-- pytest (testes automatizados)
-- Git / GitHub
-
-
-## 📁 Estrutura
+## Estrutura
 
 ```
 radar-combustiveis/
+├── docs/img/               gráficos usados neste README
 ├── sql/
-│   ├── ouro/                      # modelo dimensional e tabelas de resposta
-│   └── analises/                  # consultas analíticas
+│   ├── analises/           consultas exploratórias
+│   └── ouro/               modelo dimensional e tabelas-resposta
 ├── src/
-│   ├── pipeline.py                # orquestrador: executa as etapas em ordem
-│   ├── ingestion/
-│   │   ├── fontes.py              # catálogo de URLs da ANP
-│   │   └── baixar_anp.py          # fonte → bronze
-│   ├── exploration/
-│   │   └── perfil_bronze.py       # perfil e validação da bronze
-│   ├── transformation/
-│   │   ├── bronze_para_prata.py   # bronze → prata (parquet)
-│   │   └── prata_para_ouro.py     # prata → ouro (duckdb)
-│   ├── quality/
-│   │   └── verificar_prata.py     # portão de qualidade da prata
-│   └── analysis/
-│       └── executar_sql.py        # executa um .sql com DuckDB
-├── tests/                         # testes automatizados (pytest)
-├── pyproject.toml                 # configuração do projeto e do pytest
-├── requirements.txt               # dependências para executar
-├── requirements-dev.txt           # dependências para desenvolver (inclui pytest)
-└── README.md
+│   ├── ingestion/          fontes.py, baixar_anp.py
+│   ├── exploration/        perfil_bronze.py
+│   ├── transformation/     bronze_para_prata.py, prata_para_ouro.py
+│   ├── quality/            verificar_prata.py
+│   ├── analysis/           executar_sql.py, gerar_graficos.py
+│   └── pipeline.py         orquestrador
+├── tests/                  50 testes automatizados
+├── pyproject.toml
+├── requirements.txt
+└── requirements-dev.txt
 ```
 
-## ▶️ Como executar
+## Como executar
+
+Pré-requisitos: Python 3.14 e Git.
 
 ```powershell
 git clone https://github.com/SithScript/radar-combustiveis.git
 cd radar-combustiveis
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
+
+Pipeline completo (ingestão → Prata → qualidade → Ouro):
+
+```powershell
 python -m src.pipeline
 ```
 
-O pipeline executa as etapas em ordem (ingestão → prata → qualidade → ouro),
-para na primeira falha e grava um log em `data/logs/`.
-
 | Opção | Efeito |
-|-------|--------|
-| `--listar` | Mostra as etapas sem executar |
-| `--desde ETAPA` | Começa na etapa informada |
-| `--ate ETAPA` | Termina na etapa informada |
+|---|---|
+| `--listar` | Mostra as etapas disponíveis |
+| `--desde ETAPA` | Começa a partir de uma etapa |
+| `--ate ETAPA` | Para depois de uma etapa |
 
-Análises e exploração:
+Gráficos:
 
 ```powershell
-python -m src.analysis.executar_sql sql/analises/05_resposta_etanol.sql
-python -m src.exploration.perfil_bronze
+python -m src.analysis.gerar_graficos
 ```
-## 🧪 Testes
+
+Os dados baixados e gerados ficam em `data/`, que não é versionada.
+
+## Testes
 
 ```powershell
-pip install -r requirements-dev.txt
 pytest
 ```
 
-50 testes automatizados, executados em poucos segundos, sem acessar a
-internet nem os dados reais:
+50 testes cobrem as fontes, a transformação Bronze → Prata (incluindo a carga
+incremental), as verificações de qualidade, a ingestão e o orquestrador.
 
-- **Prata:** limpeza de texto, conversão de tipos, leitura de CSV com BOM e
-  as travas (data fora do mês, preço inválido, chave duplicada).
-- **Qualidade:** cada dimensão do portão detecta o problema plantado.
-- **Orquestrador:** executa as etapas em ordem e para na primeira falha,
-  usando etapas falsas no lugar das reais.
-- **Ingestão:** catálogo de fontes sem lacunas e hash SHA-256 conferido com
-  o vetor de teste oficial.
+## Escopo e limitações
 
-## 🗺️ Roadmap
+- A ANP pesquisa uma **amostra** de postos e municípios, não todos.
+- A regra dos 70% é uma referência média; o rendimento real varia com o carro.
+- Dezembro/2026 ainda não havia sido publicado na data da última execução.
 
-- [x] Estrutura do projeto e ambiente
-- [x] Ingestão da camada Bronze
-- [x] Exploração e perfil dos dados
-- [x] Camada Prata (limpeza e tipagem)
-- [x] Validações de qualidade de dados
-- [x] Consultas analíticas com DuckDB
-- [x] Camada Ouro (modelagem dimensional)
-- [x] Orquestração do pipeline (logging e CLI)
-- [x] Testes automatizados
-- [x] Carga incremental
-- [ ] Relatório de análises
+## Próximos passos
 
-## 📊 Resultados (novembro/2026)
+- Agendar a execução mensal com um orquestrador (Airflow).
+- Incluir diesel e GNV.
+- Mapa por município da vantagem do etanol.
 
-1. **Etanol:** compensa em praticamente todos os municípios pesquisados de DF,
-   MT, GO, SP e PR; em nenhum de RJ, AM e do Nordeste (exceto BA, PE e PB, onde
-   depende da cidade). A média estadual engana: no AM ela indica 69,9%, mas
-   nenhum município ficou abaixo de 70%.
-2. **Postos acima da média:** na cidade de São Paulo, postos de uma mesma rede
-   cobram cerca de R$ 2,80 acima da mediana da cidade em quase todas as semanas.
-3. **Bandeira branca:** é mais barata em 79% a 87% das comparações dentro da
-   mesma cidade e semana, de R$ 0,13 (gasolina) a R$ 0,23 (aditivada) por litro.
-4. **Dispersão:** em Barueri, Guarujá e Taboão da Serra (SP), a diferença entre
-   postos chega a R$ 2,00 a R$ 2,90 por litro na mesma semana.
+## Fonte
 
-## 📚 Fonte dos dados
+[ANP – Série Histórica de Preços de Combustíveis](https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis)
 
-Agência Nacional do Petróleo, Gás Natural e Biocombustíveis (ANP) –
-Série Histórica de Preços de Combustíveis (dados abertos).
-
-## 👤 Autor
+## Autor
 
 **Leofredo Junior**
-
-- [LinkedIn](https://www.linkedin.com/in/leofredomrjunior/)
-- [GitHub](https://github.com/SithScript)
+[LinkedIn](https://www.linkedin.com/in/leofredomrjunior) · [GitHub](https://github.com/SithScript)
